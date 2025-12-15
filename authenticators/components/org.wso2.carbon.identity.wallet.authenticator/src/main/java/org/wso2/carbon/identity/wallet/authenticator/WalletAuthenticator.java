@@ -22,7 +22,8 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.wso2.carbon.identity.application.authentication.framework.AbstractApplicationAuthenticator;
-import org.wso2.carbon.identity.application.authentication.framework.FederatedApplicationAuthenticator;
+import org.wso2.carbon.identity.application.authentication.framework.LocalApplicationAuthenticator;
+import org.wso2.carbon.identity.application.authentication.framework.config.ConfigurationFacade;
 import org.wso2.carbon.identity.application.authentication.framework.context.AuthenticationContext;
 import org.wso2.carbon.identity.application.authentication.framework.exception.AuthenticationFailedException;
 import org.wso2.carbon.identity.application.authentication.framework.model.AuthenticatedUser;
@@ -43,10 +44,10 @@ import java.util.Map;
 
 /**
  * Wallet Authenticator for WSO2 Identity Server that enables users to log in using an
- * OpenID4VP-compliant digital wallet.
+ * OpenID4VP-compliant digital wallet as a local authentication method.
  */
 public class WalletAuthenticator extends AbstractApplicationAuthenticator implements
-        FederatedApplicationAuthenticator {
+        LocalApplicationAuthenticator {
 
     private static final Log log = LogFactory.getLog(WalletAuthenticator.class);
     private static final SecureRandom secureRandom = new SecureRandom();
@@ -159,8 +160,14 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
             // Construct OpenID4VP Authorization Request URL
             String authorizationRequestUri = buildAuthorizationRequestUri(wso2IsUrl, state, nonce, dcqlQuery);
 
-            // Get wallet login page (custom JSP for displaying QR code)
-            String walletLoginPage = getWalletLoginPage(authenticatorProperties);
+            // Get the authentication endpoint base URL
+            String authenticationEndpoint = ConfigurationFacade.getInstance().getAuthenticationEndpointURL();
+
+            // Get wallet login page path (custom JSP for displaying QR code)
+            String walletLoginPagePath = getWalletLoginPagePath(authenticatorProperties);
+
+            // Construct full wallet login page URL
+            String walletLoginPage = authenticationEndpoint.replace("/login.do", "") + walletLoginPagePath;
 
             // Build redirect URL with query parameters
             String queryParams = FrameworkUtils.getQueryStringWithFrameworkContextId(
@@ -173,7 +180,7 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
                     "&authRequestUri=" + URLEncoder.encode(authorizationRequestUri, StandardCharsets.UTF_8.name());
 
             if (log.isDebugEnabled()) {
-                log.debug("Redirecting to wallet login page: " + walletLoginPage);
+                log.debug("Redirecting to wallet login page: " + redirectUrl);
             }
 
             response.sendRedirect(redirectUrl);
@@ -231,9 +238,8 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
             throw new AuthenticationFailedException("Email claim is required but not found in VP token");
         }
 
-        // Create authenticated user with email as the identifier
-        AuthenticatedUser authenticatedUser = AuthenticatedUser.createFederateAuthenticatedUserFromSubjectIdentifier(email);
-        authenticatedUser.setAuthenticatedSubjectIdentifier(email);
+        // Create authenticated user with email as the identifier (local authentication)
+        AuthenticatedUser authenticatedUser = AuthenticatedUser.createLocalAuthenticatedUserFromSubjectIdentifier(email);
 
         // Set additional user attributes
         if (StringUtils.isNotBlank(name)) {
@@ -366,17 +372,17 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
     }
 
     /**
-     * Get wallet login page from authenticator properties or use default.
+     * Get wallet login page path from authenticator properties or use default.
      *
      * @param authenticatorProperties Authenticator configuration properties
-     * @return Wallet login page URL
+     * @return Wallet login page path (relative to authenticationendpoint webapp)
      */
-    private String getWalletLoginPage(Map<String, String> authenticatorProperties) {
+    private String getWalletLoginPagePath(Map<String, String> authenticatorProperties) {
         if (authenticatorProperties != null && authenticatorProperties.containsKey(WALLET_LOGIN_PAGE)) {
             return authenticatorProperties.get(WALLET_LOGIN_PAGE);
         }
-        // Default wallet login page
-        return "/authenticationendpoint/wallet-login.jsp";
+        // Default wallet login page path
+        return "/wallet-login.jsp";
     }
 }
 
