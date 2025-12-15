@@ -90,4 +90,3 @@ public class WalletAuthenticatorConstants {
         // Private constructor to prevent instantiation
     }
 }
-

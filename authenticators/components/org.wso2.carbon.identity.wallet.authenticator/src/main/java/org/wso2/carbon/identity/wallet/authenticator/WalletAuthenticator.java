@@ -39,12 +39,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import com.nimbusds.jwt.SignedJWT;
-import com.nimbusds.jwt.JWTClaimsSet;
 
 /**
  * Wallet Authenticator for WSO2 Identity Server that enables users to log in using an
@@ -198,65 +194,65 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
     protected void processAuthenticationResponse(HttpServletRequest request, HttpServletResponse response,
                                                  AuthenticationContext context) throws AuthenticationFailedException {
 
-        log.info("Processing Wallet authentication response");
+        if (log.isDebugEnabled()) {
+            log.debug("Processing Wallet authentication response");
+        }
 
-        // Extract vp_token from the request
+        // Extract vp_token and state from the request
         String vpToken = request.getParameter(VP_TOKEN);
+        String receivedState = request.getParameter(STATE);
 
         if (StringUtils.isBlank(vpToken)) {
-            log.error("VP Token is missing in the authentication response");
             throw new AuthenticationFailedException("VP Token is missing in the authentication response");
         }
 
-        log.info("VP token received: " + vpToken.substring(0, Math.min(50, vpToken.length())) + "...");
-
-        // Extract state from the request (optional for direct testing)
-        String receivedState = request.getParameter(STATE);
-
-        // State validation - only validate if both expected and received states are present
-        if (StringUtils.isNotBlank(receivedState)) {
-            String expectedState = (String) context.getProperty(WALLET_STATE);
-            if (expectedState != null && !receivedState.equals(expectedState)) {
-                log.error("State parameter mismatch. Expected: " + expectedState + ", Received: " + receivedState);
-                throw new AuthenticationFailedException("State parameter mismatch. Possible CSRF attack.");
-            }
-
-            if (log.isDebugEnabled()) {
-                log.debug("State validation successful");
-            }
-        } else {
-            log.warn("State parameter not provided - skipping state validation (for testing only)");
+        if (StringUtils.isBlank(receivedState)) {
+            throw new AuthenticationFailedException("State parameter is missing in the authentication response");
         }
 
-        // Validate and extract claims from VP token
-        Map<String, String> extractedClaims = validateAndExtractClaims(vpToken, context);
+        // Validate state parameter
+        String expectedState = (String) context.getProperty(WALLET_STATE);
+        if (!receivedState.equals(expectedState)) {
+            throw new AuthenticationFailedException("State parameter mismatch. Possible CSRF attack.");
+        }
 
-        // Get user email from claims
-        String email = extractedClaims.get("email");
+        if (log.isDebugEnabled()) {
+            log.debug("State validation successful");
+        }
+
+        // TODO: Verify VP Token signature and extract claims
+        // This is a placeholder for VP token verification logic
+        // In production, you would:
+        // 1. Verify the VP token signature using the wallet's public key
+        // 2. Validate the token structure and claims
+        // 3. Check token expiration
+        // 4. Verify the nonce matches
+
+        Map<String, Object> extractedClaims = extractClaimsFromVpToken(vpToken, context);
+
+        // Map extracted claims to AuthenticatedUser
+        String email = (String) extractedClaims.get("email");
+        String name = (String) extractedClaims.get("name");
+
         if (StringUtils.isBlank(email)) {
-            log.error("Email claim is required but not found in VP token");
             throw new AuthenticationFailedException("Email claim is required but not found in VP token");
         }
 
-        log.info("User authenticated with email: " + email);
-
         // Create authenticated user with email as the identifier (local authentication)
         AuthenticatedUser authenticatedUser = AuthenticatedUser.createLocalAuthenticatedUserFromSubjectIdentifier(email);
-        authenticatedUser.setAuthenticatedSubjectIdentifier(email);
 
-        // Set username from claims if available
-        String name = extractedClaims.get("name");
+        // Set additional user attributes
         if (StringUtils.isNotBlank(name)) {
             authenticatedUser.setUserName(name);
-        } else {
-            // Use email as username if name not provided
-            authenticatedUser.setUserName(email);
         }
+
 
         // Set the authenticated user in the context
         context.setSubject(authenticatedUser);
 
-        log.info("Wallet authentication successful for user: " + email);
+        if (log.isDebugEnabled()) {
+            log.debug("Wallet authentication successful for user: " + email);
+        }
     }
 
     @Override
@@ -289,14 +285,10 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
             throws AuthenticationFailedException {
 
         try {
-            // Build the response_uri where the wallet will post the VP token
-            String responseUri = clientId + "/commonauth";
-
             StringBuilder uriBuilder = new StringBuilder("openid4vp://authorize?");
             uriBuilder.append(RESPONSE_TYPE).append("=").append(URLEncoder.encode(VP_TOKEN, StandardCharsets.UTF_8.name()));
             uriBuilder.append("&").append(RESPONSE_MODE).append("=").append(URLEncoder.encode(DIRECT_POST, StandardCharsets.UTF_8.name()));
             uriBuilder.append("&").append(CLIENT_ID).append("=").append(URLEncoder.encode(clientId, StandardCharsets.UTF_8.name()));
-            uriBuilder.append("&response_uri=").append(URLEncoder.encode(responseUri, StandardCharsets.UTF_8.name()));
             uriBuilder.append("&").append(STATE).append("=").append(URLEncoder.encode(state, StandardCharsets.UTF_8.name()));
             uriBuilder.append("&").append(NONCE).append("=").append(URLEncoder.encode(nonce, StandardCharsets.UTF_8.name()));
             uriBuilder.append("&").append(DCQL_QUERY).append("=").append(URLEncoder.encode(dcqlQuery, StandardCharsets.UTF_8.name()));
@@ -308,122 +300,44 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
     }
 
     /**
-     * Validate VP token and extract user claims.
-     * This implementation parses JWT-format VP tokens and extracts claims from verifiable credentials.
+     * Extract claims from the VP token.
+     * This is a placeholder implementation. In production, implement proper VP token verification.
      *
-     * @param vpToken VP token from the wallet (JWT format)
+     * @param vpToken VP token from the wallet
      * @param context Authentication context
      * @return Map of extracted claims
-     * @throws AuthenticationFailedException if token validation fails
+     * @throws AuthenticationFailedException if token parsing fails
      */
-    private Map<String, String> validateAndExtractClaims(String vpToken, AuthenticationContext context)
+    private Map<String, Object> extractClaimsFromVpToken(String vpToken, AuthenticationContext context)
             throws AuthenticationFailedException {
 
-        Map<String, String> claims = new HashMap<>();
+        Map<String, Object> claims = new java.util.HashMap<>();
+
+        // TODO: Implement actual VP token verification and claim extraction
+        // This is a placeholder implementation
+        // In production, you would:
+        // 1. Parse the VP token (JWT format)
+        // 2. Verify the signature
+        // 3. Validate nonce matches the one stored in context
+        // 4. Extract claims from the verifiable credentials
 
         try {
-            log.info("Validating and extracting claims from VP token");
-
-            // Parse the VP token as a JWT
-            SignedJWT signedJWT = SignedJWT.parse(vpToken);
-
-            // Get the JWT claims set
-            JWTClaimsSet jwtClaimsSet = signedJWT.getJWTClaimsSet();
-
-            log.info("VP token payload: " + jwtClaimsSet.toString());
-
-            // Extract the VP (Verifiable Presentation) from the JWT claims
-            Object vpObject = jwtClaimsSet.getClaim("vp");
-            if (vpObject == null) {
-                log.error("VP not found in token payload");
-                throw new AuthenticationFailedException("VP not found in token");
+            // Placeholder: For now, just log that we received the token
+            if (log.isDebugEnabled()) {
+                log.debug("Extracting claims from VP token (placeholder implementation)");
             }
 
-            @SuppressWarnings("unchecked")
-            Map<String, Object> vp = (Map<String, Object>) vpObject;
+            // In a real implementation, parse JWT and extract claims
+            // For now, return placeholder claims
+            claims.put("email", "user@example.com");
+            claims.put("name", "Wallet User");
 
-            // Extract verifiable credentials from the VP
-            Object vcObject = vp.get("verifiableCredential");
-            if (vcObject == null) {
-                log.error("Verifiable credential not found in VP");
-                throw new AuthenticationFailedException("Verifiable credential not found in VP");
-            }
-
-            // Handle single credential or array of credentials
-            Map<String, Object> credential = null;
-            if (vcObject instanceof List) {
-                @SuppressWarnings("unchecked")
-                List<Object> credentials = (List<Object>) vcObject;
-                if (!credentials.isEmpty()) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> firstCredential = (Map<String, Object>) credentials.get(0);
-                    credential = firstCredential;
-                }
-            } else if (vcObject instanceof Map) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> singleCredential = (Map<String, Object>) vcObject;
-                credential = singleCredential;
-            }
-
-            if (credential == null) {
-                log.error("No valid credential found in VP");
-                throw new AuthenticationFailedException("No valid credential found in VP");
-            }
-
-            // Extract credential subject (contains user claims)
-            Object credentialSubjectObj = credential.get("credentialSubject");
-            if (credentialSubjectObj == null) {
-                log.error("Credential subject not found in credential");
-                throw new AuthenticationFailedException("Credential subject not found in credential");
-            }
-
-            @SuppressWarnings("unchecked")
-            Map<String, Object> credentialSubject = (Map<String, Object>) credentialSubjectObj;
-
-            // Extract claims from credential subject
-            if (credentialSubject.containsKey("email")) {
-                claims.put("email", credentialSubject.get("email").toString());
-                log.info("Extracted email: " + claims.get("email"));
-            }
-
-            if (credentialSubject.containsKey("name")) {
-                claims.put("name", credentialSubject.get("name").toString());
-                log.info("Extracted name: " + claims.get("name"));
-            }
-
-            if (credentialSubject.containsKey("given_name")) {
-                claims.put("given_name", credentialSubject.get("given_name").toString());
-            }
-
-            if (credentialSubject.containsKey("family_name")) {
-                claims.put("family_name", credentialSubject.get("family_name").toString());
-            }
-
-            // Optional: Verify nonce matches stored nonce
+            // Verify nonce from token matches stored nonce
             String storedNonce = (String) context.getProperty(WALLET_NONCE);
-            if (storedNonce != null) {
-                Object tokenNonceObj = jwtClaimsSet.getClaim("nonce");
-                if (tokenNonceObj != null) {
-                    String tokenNonce = tokenNonceObj.toString();
-                    if (!tokenNonce.equals(storedNonce)) {
-                        log.warn("Nonce mismatch - Expected: " + storedNonce + ", Got: " + tokenNonce);
-                        // Note: Not failing authentication on nonce mismatch for testing purposes
-                        // In production, you should throw an exception here
-                    }
-                }
-            }
-
-            // TODO: In production, also verify:
-            // 1. Token signature using wallet's public key
-            // 2. Token expiration (exp claim)
-            // 3. Issuer validation (iss claim)
-            // 4. Audience validation (aud claim)
-
-            log.info("Successfully extracted claims from VP token");
+            // TODO: Extract nonce from VP token and compare with storedNonce
 
         } catch (Exception e) {
-            log.error("Error validating VP token: " + e.getMessage(), e);
-            throw new AuthenticationFailedException("Invalid VP token: " + e.getMessage(), e);
+            throw new AuthenticationFailedException("Error extracting claims from VP token", e);
         }
 
         return claims;
@@ -471,4 +385,3 @@ public class WalletAuthenticator extends AbstractApplicationAuthenticator implem
         return "/wallet-login.jsp";
     }
 }
-

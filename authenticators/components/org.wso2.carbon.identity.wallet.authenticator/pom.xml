@@ -135,4 +135,3 @@
         <nimbus.jose.jwt.version>9.31</nimbus.jose.jwt.version>
     </properties>
 </project>
-
