@@ -51,9 +51,7 @@ public class WalletAuthenticatorServiceComponent {
             WalletAuthenticator walletAuthenticator = new WalletAuthenticator();
             ctxt.getBundleContext().registerService(ApplicationAuthenticator.class.getName(),
                     walletAuthenticator, null);
-            if (log.isDebugEnabled()) {
-                log.debug("WalletAuthenticator bundle is activated successfully");
-            }
+            log.info("WalletAuthenticator bundle is activated successfully");
         } catch (Throwable e) {
             log.error("WalletAuthenticator bundle activation failed", e);
         }
@@ -67,9 +65,7 @@ public class WalletAuthenticatorServiceComponent {
     @Deactivate
     protected void deactivate(ComponentContext ctxt) {
 
-        if (log.isDebugEnabled()) {
-            log.debug("WalletAuthenticator bundle is deactivated");
-        }
+        log.info("WalletAuthenticator bundle is deactivated");
     }
 }
 
